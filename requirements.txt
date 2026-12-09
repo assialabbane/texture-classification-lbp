@@ -1,0 +1,10 @@
+﻿# Dépendances prévues pour le pipeline de classification LBP
+opencv-python
+scikit-image
+numpy
+pandas
+matplotlib
+scikit-learn
+joblib
+jupyter
+gradio
