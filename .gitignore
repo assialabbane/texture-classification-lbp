@@ -19,6 +19,7 @@ models/*
 !models/.gitkeep
 results/figures/*
 !results/figures/.gitkeep
+results/*.csv
 results/metrics/*
 !results/metrics/.gitkeep
 results/features/*
