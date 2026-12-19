@@ -1,5 +1,6 @@
 """Entraîne un SVM sur la branche expérimentale LBP seule."""
 
+import csv
 from collections import Counter
 from pathlib import Path
 
@@ -8,11 +9,13 @@ from sklearn.metrics import accuracy_score
 from sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
-from sklearn.svm import SVC
+
+from src.train import build_models
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 FEATURES_DIR = PROJECT_ROOT / "results" / "features"
+METRICS_PATH = PROJECT_ROOT / "results" / "metrics" / "metrics_lbp.csv"
 
 
 def train_lbp_svm(features_dir: str | Path = FEATURES_DIR) -> dict[str, object]:
@@ -61,13 +64,7 @@ def train_lbp_svm(features_dir: str | Path = FEATURES_DIR) -> dict[str, object]:
     X_train_scaled = scaler.fit_transform(X_train)
     X_test_scaled = scaler.transform(X_test)
 
-    svm = SVC(
-        kernel="rbf",
-        C=10,
-        gamma="scale",
-        probability=True,
-        class_weight="balanced",
-    )
+    svm = build_models()["svm"]
     svm.fit(X_train_scaled, y_train)
 
     train_accuracy = accuracy_score(y_train, svm.predict(X_train_scaled))
@@ -95,6 +92,12 @@ def train_lbp_svm(features_dir: str | Path = FEATURES_DIR) -> dict[str, object]:
     )
     print(f"Moyenne CV : {np.mean(cv_scores) * 100:.2f} %")
     print(f"Ecart-type CV : {np.std(cv_scores) * 100:.2f} %")
+
+    METRICS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with METRICS_PATH.open("w", newline="", encoding="utf-8") as csv_file:
+        writer = csv.writer(csv_file)
+        writer.writerow(["Model", "Accuracy"])
+        writer.writerow(["SVM", test_accuracy])
 
     return {"svm": svm, "scaler": scaler, "cv_scores": cv_scores}
 

@@ -8,7 +8,8 @@ import numpy as np
 
 from src.lbp_features import extract_lbp_features
 from src.glcm_features import extract_glcm_features
-from src.preprocessing import load_dataset
+from src.preprocessing import load_dataset_with_paths
+from src.sample_groups import get_sample_names
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -25,7 +26,7 @@ def create_features_dataset(
     ``X_lbp_glcm`` concatène l'histogramme LBP et les propriétés GLCM pour
     chaque image. Les vecteurs sont alignés avec ``y`` et les classes détectées.
     """
-    images, labels, class_names = load_dataset(dataset_path)
+    images, labels, class_names, paths = load_dataset_with_paths(dataset_path)
     if not images:
         raise ValueError(f"Aucune image exploitable trouvée dans {dataset_path}.")
 
@@ -46,6 +47,7 @@ def create_features_dataset(
     output_path.mkdir(parents=True, exist_ok=True)
     np.save(output_path / "X_lbp_glcm.npy", X_lbp_glcm)
     np.save(output_path / "y.npy", y)
+    np.save(output_path / "samples.npy", get_sample_names(paths, labels))
     np.save(output_path / "class_names.npy", class_names_array)
 
     return X_lbp_glcm, y, class_names_array

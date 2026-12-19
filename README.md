@@ -7,7 +7,7 @@ Projet de classification automatique de textures basé sur des descripteurs visu
 ## Dataset
 
 - **6 classes** ;
-- **1 857 images** ;
+- **1 857 fichiers**, dont 72 copies exactes dans `KTH_cotton` ; le pipeline les ignore et utilise **1 785 images uniques** ;
 - classes :
 
 ```text
@@ -40,48 +40,42 @@ Les expériences évaluent également Random Forest et KNN. Aucun modèle de dee
 
 ## Experiments
 
-### Comparaison des descripteurs
+### 1. Découpage aléatoire 80/20
 
-| Features | Accuracy |
-|---|---:|
-| LBP | 98.66% |
-| LBP + GLCM | 99.19% |
+1 428 images d'entraînement et 357 de test, avec LBP + GLCM :
 
-### Comparaison des modèles avec LBP + GLCM
+| Model | Accuracy | Macro F1 |
+|---|---:|---:|
+| SVM | 98.88% | 98.92% |
+| Random Forest | 97.76% | 98.31% |
+| KNN | 96.36% | 96.06% |
 
-| Model | Accuracy |
-|---|---:|
-| SVM | 99.19% |
-| Random Forest | 97.85% |
-| KNN | 97.58% |
+Pour le SVM : accuracy d'entraînement de 99.93 %, validation croisée à 5 plis de 99.78 %. Avec LBP seul, le SVM obtient 99.16 % : sur ce découpage, les deux descripteurs sont à une image d'écart.
 
-Le graphique de comparaison des caractéristiques est sauvegardé dans `results/figures/lbp_vs_lbp_glcm_comparison.png`.
+Ce protocole est optimiste, car des photos d'un même échantillon physique se trouvent à la fois dans l'entraînement et dans le test.
 
-### Overfitting analysis
+### 2. Échantillons jamais vus
 
-- **Train accuracy** : 99.93% ;
-- **Test accuracy** : 99.19% ;
-- **Cross-validation mean (5 folds)** : 99.73%.
+Chaque matériau KTH a été photographié sur quatre échantillons physiques (a, b, c, d). La validation croisée réserve à chaque pli un échantillon entier pour le test. C'est le résultat de référence du projet.
 
-Le faible écart entre les accuracies train et test, associé à une moyenne de validation croisée élevée, est cohérent avec une bonne généralisation sur ces évaluations. Ces résultats restent liés au dataset et au protocole de séparation utilisés.
+| Features | SVM | Random Forest | KNN |
+|---|---:|---:|---:|
+| LBP | 95.35% | 90.92% | 90.98% |
+| LBP + GLCM | **97.59%** | 96.36% | 93.45% |
 
-### External validation
+L'ajout des GLCM améliore donc les trois modèles. Avec le SVM LBP + GLCM, la classe la plus difficile est `KTH_cotton` (rappel de 92.06 %).
 
-An additional evaluation was performed on 60 images from the available KTH-TIPS2-b subset:
+L'appartenance aux échantillons est déduite de la numérotation des fichiers (blocs de 108 images, voir `src/sample_groups.py`).
 
-- 30 `aluminium_foil` images;
-- 30 `cotton` images;
-- 58 correct predictions and 2 errors;
-- external accuracy: **96.67%**.
+### 3. Images KTH-TIPS2-b supplémentaires
 
-The downloaded subset did not contain an image folder for `cork`, so this external result covers only two of the six model classes. It must not be interpreted as a six-class external accuracy or compared directly with the six-class internal test score. The available images for these two materials are all from `sample_d`; they cover multiple scale/illumination settings but not multiple independent material samples. Interpret the score accordingly. The external images are copied into `dataset/external_test/` with a `kth_tips2b_` filename prefix; the external evaluation script uses that tagged batch when present.
+60 images (30 `aluminium_foil`, 30 `cotton`) absentes de `dataset/raw`, mais montrant l'échantillon d, qui y figure. Le SVM évalué est donc réentraîné sans cet échantillon : **56 images correctes sur 60 (93.33 %)**. Ce score ne couvre que deux classes sur six et un seul échantillon par classe.
 
-| Evaluation | Classes | Images | Accuracy |
-|---|---|---:|---:|
-| Internal SVM test, LBP + GLCM | 6 | 372 | 99.19% |
-| External KTH-TIPS2-b SVM test | 2 (aluminium foil, cotton) | 60 | 96.67% |
+### Limites
 
-The internal/external comparison figure is saved to `results/figures/internal_vs_external_comparison.png`. The feature comparison remains available at `results/figures/lbp_vs_lbp_glcm_comparison.png`.
+- Les classes Kyberge ne contiennent qu'un échantillon chacune : leurs scores de 100 % ne mesurent pas la généralisation à une autre pierre, herbe ou couverture.
+- Toutes les images proviennent de bases de laboratoire ; les performances sur des photos ordinaires n'ont pas été mesurées.
+- Le modèle choisit toujours l'une des six classes, même pour une image qui n'en fait pas partie, parfois avec une confiance élevée.
 
 ## Installation
 
@@ -93,27 +87,26 @@ pip install -r requirements.txt
 
 ## Exécution
 
-### Pipeline d'entraînement et d'évaluation
+Lancer les commandes dans cet ordre :
 
 ```bash
-python -m src.create_features_dataset
-python -m src.train
-python -m src.evaluate
+python -m src.create_features_dataset        # features LBP + GLCM (environ 2 minutes)
+python -m src.train                          # entraîne SVM, Random Forest et KNN
+python -m src.evaluate                       # découpage aléatoire
+python -m src.evaluate_by_sample             # échantillons jamais vus
+python -m src.create_lbp_dataset             # features LBP seul
+python -m src.train_lbp                      # SVM avec LBP seul
+python -m src.prepare_kth_tips2b_external    # copie les images supplémentaires
+python -m src.test_external                  # évaluation sur ces images
+python -m src.plot_feature_comparison        # figures de comparaison
 ```
 
-### Comparaison graphique LBP / LBP + GLCM
+Les scores sont écrits dans `results/metrics/` et les figures dans `results/figures/`.
+
+### Prédire une image en ligne de commande
 
 ```bash
-python -m src.plot_feature_comparison
-```
-
-This command generates both feature and internal/external comparison figures. The external comparison uses `results/metrics/metrics.csv` and `results/metrics/external_test_results.csv`.
-
-### Préparation et évaluation externe KTH-TIPS2-b
-
-```bash
-python -m src.prepare_kth_tips2b_external
-python -m src.test_external
+python -m src.predict chemin/vers/image.jpg
 ```
 
 ### Interface de prédiction Gradio
@@ -132,7 +125,8 @@ L'interface permet d'importer une image et affiche la classe prédite ainsi que 
 Texture-Classification-LBP/
 ├── dataset/
 │   ├── raw/                         # Les 6 classes utilisées par le pipeline
-│   └── raw_original/                # Dataset complet conservé séparément
+│   └── external_test/               # Images KTH-TIPS2-b supplémentaires
+├── images_demo/                     # 30 images du lot de test pour la démonstration
 ├── notebooks/
 │   └── exploration.ipynb
 ├── src/
@@ -146,6 +140,9 @@ Texture-Classification-LBP/
 │   ├── train.py
 │   ├── train_lbp.py                 # Entraînement expérimental LBP seul
 │   ├── evaluate.py
+│   ├── evaluate_by_sample.py        # Évaluation sur échantillons jamais vus
+│   ├── sample_groups.py             # Échantillon physique de chaque image
+│   ├── predict.py                   # Prédiction en ligne de commande
 │   ├── plot_feature_comparison.py
 │   └── app.py                       # Interface Gradio
 ├── models/                          # Modèles SVM, Random Forest, KNN et scalers

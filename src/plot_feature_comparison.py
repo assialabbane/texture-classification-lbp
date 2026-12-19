@@ -13,11 +13,12 @@ import matplotlib.pyplot as plt
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 OUTPUT_PATH = PROJECT_ROOT / "results" / "figures" / "lbp_vs_lbp_glcm_comparison.png"
 VALIDATION_OUTPUT_PATH = PROJECT_ROOT / "results" / "figures" / "internal_vs_external_comparison.png"
+LBP_METRICS_PATH = PROJECT_ROOT / "results" / "metrics" / "metrics_lbp.csv"
+BY_SAMPLE_METRICS_PATH = PROJECT_ROOT / "results" / "metrics" / "metrics_by_sample.csv"
 INTERNAL_METRICS_PATH = PROJECT_ROOT / "results" / "metrics" / "metrics.csv"
 EXTERNAL_RESULTS_PATH = PROJECT_ROOT / "results" / "metrics" / "external_test_results.csv"
 
 METHODS = ("LBP", "LBP + GLCM")
-ACCURACIES = (98.66, 99.19)
 
 
 def create_comparison_plot(output_path: str | Path = OUTPUT_PATH) -> Path:
@@ -25,13 +26,28 @@ def create_comparison_plot(output_path: str | Path = OUTPUT_PATH) -> Path:
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
+    # Les scores sont lus dans les CSV, jamais recopiés à la main.
+    random_split = (
+        _read_internal_svm_accuracy(LBP_METRICS_PATH),
+        _read_internal_svm_accuracy(INTERNAL_METRICS_PATH),
+    )
+    by_sample = tuple(_read_by_sample_accuracy(method) for method in METHODS)
+    width = 0.36
     figure, axis = plt.subplots(figsize=(8, 5))
-    bars = axis.bar(METHODS, ACCURACIES, color=("steelblue", "seagreen"), width=0.58)
-    axis.set_title("Comparison of LBP and LBP+GLCM Features")
+    for offset, values, label, color in (
+        (-width / 2, random_split, "Random split", "steelblue"),
+        (width / 2, by_sample, "Unseen samples", "seagreen"),
+    ):
+        positions = [index + offset for index in range(len(METHODS))]
+        bars = axis.bar(positions, values, width, label=label, color=color)
+        axis.bar_label(bars, labels=[f"{value:.2f}%" for value in values], padding=4)
+    axis.set_title("SVM accuracy: LBP vs LBP + GLCM")
     axis.set_xlabel("Feature extraction method")
     axis.set_ylabel("Accuracy (%)")
-    axis.set_ylim(0, 100)
-    axis.bar_label(bars, labels=[f"{value:.2f}%" for value in ACCURACIES], padding=4)
+    axis.set_xticks(range(len(METHODS)), METHODS)
+    axis.set_ylim(0, 125)
+    axis.set_yticks(range(0, 101, 20))
+    axis.legend(loc="upper center", ncols=2)
     axis.grid(axis="y", linestyle="--", alpha=0.3)
     figure.tight_layout()
     figure.savefig(output_path, dpi=180, bbox_inches="tight")
@@ -49,6 +65,17 @@ def _read_internal_svm_accuracy(metrics_path: Path = INTERNAL_METRICS_PATH) -> f
             if row.get("Model", "").strip().casefold() == "svm":
                 return float(row["Accuracy"]) * 100
     raise ValueError(f"Aucune ligne SVM trouvée dans {metrics_path}.")
+
+
+def _read_by_sample_accuracy(method: str, path: Path = BY_SAMPLE_METRICS_PATH) -> float:
+    """Lit l'accuracy du SVM produite par evaluate_by_sample.py."""
+    if not path.is_file():
+        raise FileNotFoundError(f"Métriques par échantillon introuvables : {path}")
+    with path.open("r", newline="", encoding="utf-8") as csv_file:
+        for row in csv.DictReader(csv_file):
+            if row["Features"] == method and row["Model"] == "svm":
+                return float(row["Accuracy"]) * 100
+    raise ValueError(f"Aucune ligne SVM / {method} dans {path}.")
 
 
 def _read_external_accuracy(results_path: Path = EXTERNAL_RESULTS_PATH) -> float:
@@ -78,7 +105,7 @@ def create_internal_external_plot(
 
     labels = (
         "Internal test\n(6 classes)",
-        "KTH-TIPS2-b external\n(aluminium + cotton; n=60)",
+        "KTH-TIPS2-b, unseen sample d\n(aluminium + cotton; n=60)",
     )
     values = (internal_accuracy, external_accuracy)
     figure, axis = plt.subplots(figsize=(9, 5))

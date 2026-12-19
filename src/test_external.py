@@ -1,4 +1,9 @@
-"""Évalue le SVM LBP + GLCM sur des images rangées par classe externe."""
+"""Évalue un SVM LBP + GLCM sur les images KTH-TIPS2-b supplémentaires.
+
+Ces images montrent toutes l'échantillon d, également présent dans
+``dataset/raw``. Le SVM évalué ici est donc réentraîné sans cet échantillon ;
+le modèle final de ``models/`` ne peut pas servir, car il l'a déjà vu.
+"""
 
 import csv
 import sys
@@ -6,7 +11,6 @@ import warnings
 from pathlib import Path
 
 import cv2
-import joblib
 import matplotlib
 import numpy as np
 from sklearn.metrics import (
@@ -14,6 +18,7 @@ from sklearn.metrics import (
     classification_report,
     confusion_matrix,
 )
+from sklearn.preprocessing import StandardScaler
 
 matplotlib.use("Agg")  # Génère le PNG sans dépendre d'une fenêtre Tcl/Tk.
 import matplotlib.pyplot as plt
@@ -21,12 +26,13 @@ import matplotlib.pyplot as plt
 from src.glcm_features import extract_glcm_features
 from src.lbp_features import extract_lbp_features
 from src.preprocessing import load_image, preprocess_image
+from src.train import build_models
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 EXTERNAL_DATASET_DIR = PROJECT_ROOT / "dataset" / "external_test"
-MODELS_DIR = PROJECT_ROOT / "models"
-CLASS_NAMES_PATH = PROJECT_ROOT / "results" / "features" / "class_names.npy"
+FEATURES_DIR = PROJECT_ROOT / "results" / "features"
+EXTERNAL_SAMPLE = "d"
 FIGURES_DIR = PROJECT_ROOT / "results" / "figures"
 METRICS_DIR = PROJECT_ROOT / "results" / "metrics"
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png"}
@@ -175,42 +181,22 @@ def save_confusion_matrix(
 
 def evaluate_external(
     dataset_dir: Path = EXTERNAL_DATASET_DIR,
-    models_dir: Path = MODELS_DIR,
-    class_names_path: Path = CLASS_NAMES_PATH,
+    features_dir: Path = FEATURES_DIR,
 ) -> None:
-    """Évalue le SVM sauvegardé, écrit les résultats et affiche les métriques."""
-    model_path = Path(models_dir) / "svm_texture.pkl"
-    scaler_path = Path(models_dir) / "scaler_texture.pkl"
-    required_paths = (model_path, scaler_path, Path(class_names_path))
-    missing_paths = [str(path) for path in required_paths if not path.is_file()]
+    """Entraîne le SVM sans l'échantillon d, puis évalue le lot externe."""
+    names = ("X_lbp_glcm", "y", "samples", "class_names")
+    paths = [Path(features_dir) / f"{name}.npy" for name in names]
+    missing_paths = [str(path) for path in paths if not path.is_file()]
     if missing_paths:
         raise FileNotFoundError("Fichiers requis introuvables : " + ", ".join(missing_paths))
-
-    model = joblib.load(model_path)
-    scaler = joblib.load(scaler_path)
-    loaded_class_names = np.load(class_names_path, allow_pickle=False)
-    if loaded_class_names.ndim != 1 or loaded_class_names.size == 0:
-        raise ValueError("class_names.npy doit contenir un vecteur de classes non vide.")
+    X, y, samples, loaded_class_names = (np.load(path, allow_pickle=False) for path in paths)
     class_names = [str(name) for name in loaded_class_names.tolist()]
 
+    seen = samples != EXTERNAL_SAMPLE
+    scaler = StandardScaler().fit(X[seen])
+    model = build_models()["svm"].fit(scaler.transform(X[seen]), y[seen])
     model_classes = [str(name) for name in model.classes_]
-    if model_classes != class_names:
-        raise ValueError(
-            "L'ordre des classes du SVM ne correspond pas à class_names.npy. "
-            f"SVM : {model_classes}; class_names.npy : {class_names}."
-        )
-    if getattr(scaler, "n_features_in_", None) != EXPECTED_FEATURE_COUNT:
-        raise ValueError(
-            "Le scaler n'attend pas 74 features : "
-            f"{getattr(scaler, 'n_features_in_', 'inconnu')} reçues."
-        )
-    if getattr(model, "n_features_in_", None) != EXPECTED_FEATURE_COUNT:
-        raise ValueError(
-            "Le SVM n'attend pas 74 features : "
-            f"{getattr(model, 'n_features_in_', 'inconnu')} reçues."
-        )
-    if not hasattr(model, "predict_proba"):
-        raise RuntimeError("Le SVM sauvegardé ne fournit pas predict_proba().")
+    print(f"SVM entraîné sans l'échantillon {EXTERNAL_SAMPLE} : {seen.sum()} images.")
 
     X_external, y_true, image_names = collect_external_features(
         Path(dataset_dir), class_names

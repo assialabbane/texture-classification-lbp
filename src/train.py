@@ -5,6 +5,7 @@ from collections import Counter
 
 import joblib
 import numpy as np
+from sklearn.calibration import CalibratedClassifierCV
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import accuracy_score
 from sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split
@@ -13,11 +14,33 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
 
+from src.preprocessing import list_class_images
+
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATASET_DIR = PROJECT_ROOT / "dataset" / "raw"
 FEATURES_DIR = PROJECT_ROOT / "results" / "features"
 MODELS_DIR = PROJECT_ROOT / "models"
+
+
+def build_models() -> dict[str, object]:
+    """Crée les trois classifieurs, non entraînés, avec leurs hyperparamètres.
+
+    ``CalibratedClassifierCV`` fournit les probabilités du SVM ; il remplace
+    ``SVC(probability=True)``, obsolète depuis scikit-learn 1.9.
+    """
+    return {
+        "svm": CalibratedClassifierCV(
+            SVC(kernel="rbf", C=10, gamma="scale", class_weight="balanced"),
+            ensemble=False,
+        ),
+        "random_forest": RandomForestClassifier(
+            n_estimators=200,
+            random_state=42,
+            class_weight="balanced",
+        ),
+        "knn": KNeighborsClassifier(n_neighbors=5),
+    }
 
 
 def train_models(
@@ -62,7 +85,7 @@ def train_models(
     if label_names != set(class_names):
         raise ValueError("Les labels de y.npy ne correspondent pas à class_names.npy.")
 
-    # Comparer les artefacts aux JPG actuellement sous dataset/raw pour bloquer
+    # Comparer les artefacts aux images uniques actuellement sous dataset/raw pour bloquer
     # l'entraînement si X/y proviennent encore d'un ancien dataset.
     if not DATASET_DIR.is_dir():
         raise FileNotFoundError(f"Dataset courant introuvable : {DATASET_DIR}")
@@ -72,18 +95,14 @@ def train_models(
     )
     current_class_names = [path.name for path in dataset_class_directories]
     current_image_counts = {
-        class_directory.name: sum(
-            1
-            for image_path in class_directory.rglob("*")
-            if image_path.is_file() and image_path.suffix.lower() == ".jpg"
-        )
+        class_directory.name: len(list_class_images(class_directory))
         for class_directory in dataset_class_directories
     }
     current_image_count = sum(current_image_counts.values())
     if set(current_class_names) != set(class_names) or X.shape[0] != current_image_count:
         raise ValueError(
             "Les features ne correspondent pas au dataset courant. "
-            f"dataset/raw contient {current_image_count} JPG dans "
+            f"dataset/raw contient {current_image_count} images uniques dans "
             f"{len(current_class_names)} classes, tandis que X_lbp_glcm contient "
             f"{X.shape[0]} lignes. Relancez d'abord "
             "python -m src.create_features_dataset."
@@ -92,7 +111,7 @@ def train_models(
     class_counts = Counter(map(str, y.tolist()))
     if class_counts != Counter(current_image_counts):
         raise ValueError(
-            "La distribution des labels enregistrés ne correspond pas aux JPG "
+            "La distribution des labels enregistrés ne correspond pas aux images "
             "de dataset/raw. Relancez python -m src.create_features_dataset."
         )
     print(f"Nombre total d'images : {X.shape[0]}")
@@ -113,21 +132,7 @@ def train_models(
     scaler = StandardScaler()
     X_train_scaled = scaler.fit_transform(X_train)
 
-    models = {
-        "svm": SVC(
-            kernel="rbf",
-            C=10,
-            gamma="scale",
-            probability=True,
-            class_weight="balanced",
-        ),
-        "random_forest": RandomForestClassifier(
-            n_estimators=200,
-            random_state=42,
-            class_weight="balanced",
-        ),
-        "knn": KNeighborsClassifier(n_neighbors=5),
-    }
+    models = build_models()
     for model in models.values():
         model.fit(X_train_scaled, y_train)
 

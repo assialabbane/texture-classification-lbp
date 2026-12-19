@@ -1,4 +1,4 @@
-﻿# Python
+# Python
 __pycache__/
 *.py[cod]
 *.pyd
@@ -29,7 +29,6 @@ dataset/processed/*
 
 # Jeux d'images locaux : ne pas les envoyer dans le dépôt de code
 dataset/raw/
-dataset/raw_original/
 dataset/external_test/
 
 # Fichiers locaux
@@ -37,3 +36,6 @@ dataset/external_test/
 .DS_Store
 Thumbs.db
 Texture-Classification-LBP-source.zip
+
+# Anciennes versions conservées localement
+archive/

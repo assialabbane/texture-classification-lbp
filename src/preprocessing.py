@@ -1,5 +1,6 @@
 """Chargement et prétraitement du dataset de textures organisé par classe."""
 
+import hashlib
 from pathlib import Path
 import warnings
 
@@ -51,14 +52,35 @@ def preprocess_image(image: np.ndarray) -> np.ndarray:
     return cv2.resize(grayscale, IMAGE_SIZE, interpolation=cv2.INTER_AREA)
 
 
-def load_dataset(dataset_path: str | Path) -> tuple[list[np.ndarray], list[str], list[str]]:
+def list_class_images(class_directory: Path) -> list[Path]:
+    """Liste les images d'une classe en ne gardant qu'une copie de chaque fichier.
+
+    Les copies exactes sont écartées : réparties entre entraînement et test,
+    elles fausseraient l'évaluation. Aucun fichier n'est supprimé du disque.
+    """
+    unique_paths: list[Path] = []
+    seen: set[str] = set()
+    for path in sorted(class_directory.rglob("*"), key=lambda p: str(p).lower()):
+        if not path.is_file() or path.suffix.lower() not in IMAGE_EXTENSIONS:
+            continue
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        if digest not in seen:
+            seen.add(digest)
+            unique_paths.append(path)
+    return unique_paths
+
+
+def load_dataset_with_paths(
+    dataset_path: str | Path,
+) -> tuple[list[np.ndarray], list[str], list[str], list[Path]]:
     """Charge les images classées dans des sous-dossiers et les prétraite.
 
     Chaque sous-dossier immédiat de ``dataset_path`` représente une classe.
-    Les fichiers illisibles sont ignorés avec un avertissement.
+    Les fichiers illisibles sont ignorés avec un avertissement, et les copies
+    exactes d'une même image ne sont chargées qu'une fois.
 
     Returns:
-        Un tuple ``(images, labels, class_names)``. ``images`` contient les
+        Un tuple ``(images, labels, class_names, paths)``. ``images`` contient les
         images prétraitées en 128x128 niveaux de gris, ``labels`` leur nom de
         classe correspondant, et ``class_names`` les sous-dossiers détectés.
 
@@ -79,21 +101,15 @@ def load_dataset(dataset_path: str | Path) -> tuple[list[np.ndarray], list[str],
     class_names = [directory.name for directory in class_directories]
     images: list[np.ndarray] = []
     labels: list[str] = []
+    paths: list[Path] = []
 
     for class_directory in class_directories:
-        image_paths = sorted(
-            (
-                path
-                for path in class_directory.rglob("*")
-                if path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS
-            ),
-            key=lambda p: str(p).lower(),
-        )
-        for image_path in image_paths:
+        for image_path in list_class_images(class_directory):
             try:
                 rgb_image = load_image(image_path)
                 images.append(preprocess_image(rgb_image))
                 labels.append(class_directory.name)
+                paths.append(image_path)
             except (OSError, ValueError, cv2.error) as error:
                 warnings.warn(f"Image ignorée ({image_path}) : {error}", stacklevel=2)
 
@@ -102,4 +118,9 @@ def load_dataset(dataset_path: str | Path) -> tuple[list[np.ndarray], list[str],
     if not images:
         warnings.warn(f"Aucune image exploitable trouvée dans {root}.", stacklevel=2)
 
-    return images, labels, class_names
+    return images, labels, class_names, paths
+
+
+def load_dataset(dataset_path: str | Path) -> tuple[list[np.ndarray], list[str], list[str]]:
+    """Comme ``load_dataset_with_paths``, sans les chemins des images."""
+    return load_dataset_with_paths(dataset_path)[:3]
