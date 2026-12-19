@@ -1,4 +1,4 @@
-"""Évalue un SVM LBP + GLCM sur les images KTH-TIPS2-b supplémentaires.
+"""Évalue un SVM LBP sur les images KTH-TIPS2-b supplémentaires.
 
 Ces images montrent toutes l'échantillon d, également présent dans
 ``dataset/raw``. Le SVM évalué ici est donc réentraîné sans cet échantillon ;
@@ -23,7 +23,6 @@ from sklearn.preprocessing import StandardScaler
 matplotlib.use("Agg")  # Génère le PNG sans dépendre d'une fenêtre Tcl/Tk.
 import matplotlib.pyplot as plt
 
-from src.glcm_features import extract_glcm_features
 from src.lbp_features import extract_lbp_features
 from src.preprocessing import load_image, preprocess_image
 from src.train import build_models
@@ -36,7 +35,7 @@ EXTERNAL_SAMPLE = "d"
 FIGURES_DIR = PROJECT_ROOT / "results" / "figures"
 METRICS_DIR = PROJECT_ROOT / "results" / "metrics"
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png"}
-EXPECTED_FEATURE_COUNT = 74
+EXPECTED_FEATURE_COUNT = 26
 KTH_TIPS2B_FILENAME_PREFIX = "kth_tips2b_"
 
 
@@ -44,7 +43,7 @@ def collect_external_features(
     dataset_dir: Path,
     class_names: list[str],
 ) -> tuple[np.ndarray, list[str], list[str]]:
-    """Charge et transforme les images externes en vecteurs LBP + GLCM.
+    """Charge et transforme les images externes en vecteurs LBP.
 
     Les dossiers immédiats définissent les vraies étiquettes. Les fichiers
     illisibles sont signalés et ignorés; les extensions non autorisées le sont
@@ -118,14 +117,12 @@ def collect_external_features(
                 rgb_image = load_image(image_path)
                 grayscale = preprocess_image(rgb_image)
                 lbp_vector = extract_lbp_features(grayscale, radius=3, points=24)
-                glcm_vector = extract_glcm_features(grayscale)
-                combined_vector = np.concatenate((lbp_vector, glcm_vector))
-                if combined_vector.size != EXPECTED_FEATURE_COUNT:
+                if lbp_vector.size != EXPECTED_FEATURE_COUNT:
                     raise ValueError(
-                        f"{image_path.name} produit {combined_vector.size} features, "
+                        f"{image_path.name} produit {lbp_vector.size} features, "
                         f"au lieu de {EXPECTED_FEATURE_COUNT}."
                     )
-                feature_rows.append(combined_vector)
+                feature_rows.append(lbp_vector)
                 true_labels.append(class_directory.name)
                 image_names.append(image_path.name)
             except (OSError, ValueError, cv2.error) as error:
@@ -157,7 +154,7 @@ def save_confusion_matrix(
         yticklabels=class_names,
         xlabel="Classe prédite",
         ylabel="Classe réelle",
-        title="Matrice de confusion — Évaluation externe SVM LBP + GLCM",
+        title="Matrice de confusion — Évaluation externe SVM LBP",
     )
     plt.setp(axis.get_xticklabels(), rotation=35, ha="right", rotation_mode="anchor")
 
@@ -184,7 +181,7 @@ def evaluate_external(
     features_dir: Path = FEATURES_DIR,
 ) -> None:
     """Entraîne le SVM sans l'échantillon d, puis évalue le lot externe."""
-    names = ("X_lbp_glcm", "y", "samples", "class_names")
+    names = ("X_lbp", "y", "samples", "class_names")
     paths = [Path(features_dir) / f"{name}.npy" for name in names]
     missing_paths = [str(path) for path in paths if not path.is_file()]
     if missing_paths:

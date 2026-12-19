@@ -116,7 +116,7 @@ def evaluate_models(
     figures_dir: Path = FIGURES_DIR,
     metrics_dir: Path = METRICS_DIR,
 ) -> list[dict[str, float | str]]:
-    """Évalue les trois modèles entraînés sur les features LBP + GLCM."""
+    """Évalue les trois modèles entraînés sur les features LBP."""
     features_dir = Path(features_dir)
     models_dir = Path(models_dir)
     figures_dir = Path(figures_dir)
@@ -135,7 +135,7 @@ def evaluate_models(
         lambda path: np.load(path, allow_pickle=False),
     )
     X_all = _load_required(
-        features_dir / "X_lbp_glcm.npy",
+        features_dir / "X_lbp.npy",
         lambda path: np.load(path, allow_pickle=False),
     )
     scaler = _load_required(models_dir / "scaler_texture.pkl", joblib.load)
@@ -147,7 +147,7 @@ def evaluate_models(
     if X_test.shape[0] == 0 or not np.isfinite(X_test).all():
         raise ValueError("Les features de test sont vides ou contiennent des valeurs non finies.")
     if X_all.ndim != 2 or X_test.shape[1] != X_all.shape[1]:
-        raise ValueError("Les features de test ne correspondent pas à X_lbp_glcm.npy.")
+        raise ValueError("Les features de test ne correspondent pas à X_lbp.npy.")
     expected_test_rows = int(np.ceil(X_all.shape[0] * 0.2))
     if X_test.shape[0] != expected_test_rows:
         raise ValueError(

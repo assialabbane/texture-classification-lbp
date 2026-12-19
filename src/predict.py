@@ -1,4 +1,4 @@
-"""Prédit la classe de texture d'une image avec le SVM LBP + GLCM.
+"""Prédit la classe de texture d'une image avec le SVM entraîné sur les features LBP.
 
 Utilisation : python -m src.predict chemin/vers/image.jpg
 """
@@ -10,7 +10,6 @@ from pathlib import Path
 import joblib
 import numpy as np
 
-from src.glcm_features import extract_glcm_features
 from src.lbp_features import extract_lbp_features
 from src.preprocessing import load_image, preprocess_image
 
@@ -34,9 +33,7 @@ def load_artifacts():
 def predict_image(image: np.ndarray) -> tuple[str, float]:
     """Retourne la classe prédite et sa probabilité en pourcentage."""
     grayscale = preprocess_image(image)
-    features = np.concatenate(
-        (extract_lbp_features(grayscale), extract_glcm_features(grayscale))
-    ).reshape(1, -1)
+    features = extract_lbp_features(grayscale).reshape(1, -1)
     model, scaler = load_artifacts()
     probabilities = model.predict_proba(scaler.transform(features))[0]
     best = int(np.argmax(probabilities))

@@ -1,4 +1,4 @@
-"""Entraîne les classifieurs texture sur les features fusionnées LBP + GLCM."""
+"""Entraîne les classifieurs texture sur les features LBP."""
 
 from pathlib import Path
 from collections import Counter
@@ -55,7 +55,7 @@ def train_models(
     """
     features_dir = Path(features_dir)
     models_dir = Path(models_dir)
-    X_path = features_dir / "X_lbp_glcm.npy"
+    X_path = features_dir / "X_lbp.npy"
     y_path = features_dir / "y.npy"
     class_names_path = features_dir / "class_names.npy"
     missing = [
@@ -70,13 +70,13 @@ def train_models(
     y = np.load(y_path, allow_pickle=False)
     class_names_array = np.load(class_names_path, allow_pickle=False)
     if X.ndim != 2:
-        raise ValueError(f"X_lbp_glcm doit être une matrice 2D, forme reçue : {X.shape}.")
+        raise ValueError(f"X_lbp doit être une matrice 2D, forme reçue : {X.shape}.")
     if y.ndim != 1:
         raise ValueError(f"y doit être un vecteur 1D, forme reçue : {y.shape}.")
     if X.shape[0] != y.shape[0]:
-        raise ValueError(f"X_lbp_glcm et y n'ont pas le même nombre d'exemples.")
+        raise ValueError(f"X_lbp et y n'ont pas le même nombre d'exemples.")
     if X.shape[0] == 0 or not np.isfinite(X).all():
-        raise ValueError("X_lbp_glcm est vide ou contient des valeurs non finies.")
+        raise ValueError("X_lbp est vide ou contient des valeurs non finies.")
     if class_names_array.ndim != 1 or class_names_array.size == 0:
         raise ValueError("class_names.npy doit contenir un vecteur de classes non vide.")
 
@@ -103,7 +103,7 @@ def train_models(
         raise ValueError(
             "Les features ne correspondent pas au dataset courant. "
             f"dataset/raw contient {current_image_count} images uniques dans "
-            f"{len(current_class_names)} classes, tandis que X_lbp_glcm contient "
+            f"{len(current_class_names)} classes, tandis que X_lbp contient "
             f"{X.shape[0]} lignes. Relancez d'abord "
             "python -m src.create_features_dataset."
         )
